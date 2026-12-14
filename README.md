@@ -100,6 +100,7 @@ await cronradar.monitor(key, { schedule });
 | `key` | `string` | yes | Monitor key. Lowercase, kebab/snake/dot-case. At most 100 characters, counted in UTF-16 code units as the server counts them; a longer key skips the call and writes a warning to stderr. |
 | `options.schedule` | `string` | optional | Standard 5-field cron expression. Pass it on every report so a missing or deleted monitor registers again. |
 | `options.gracePeriod` | `number` | optional | Whole seconds, at least 60. Used when registering a missing monitor; defaults to 60. |
+| `options.dayMatching` | `'either' \| 'both'` | optional | How a `schedule` that restricts both day-of-month and day-of-week is evaluated, when this call registers the monitor. Sent only with `schedule`; omit it and the server derives the rule from the source. `startJob` and `wrap` take it too. |
 
 Throws: never. Network errors and 4xx/5xx responses are caught and logged to `stderr`.
 
@@ -178,6 +179,7 @@ await cronradar.syncMonitor(key, '0 2 * * *', {
 | `options.source` | `string` | optional | Identifier for the framework or origin. |
 | `options.name` | `string` | optional | Human-readable display name. |
 | `options.gracePeriod` | `number` | optional | Whole seconds, at least 60. Defaults to 60. |
+| `options.dayMatching` | `'either' \| 'both'` | optional | Day-matching rule for a schedule that restricts both day fields. Omitted: an existing monitor keeps its rule. |
 
 Used internally by extensions; rarely needed in application code.
 
@@ -191,7 +193,7 @@ await cronradar.syncMonitors([
 ], { source: 'internal-scheduler' });
 ```
 
-Each monitor needs `key` and `schedule`; `name` and `gracePeriod` are optional. Options accept `source` and an optional integration `version`.
+Each monitor needs `key` and `schedule`; `name`, `gracePeriod` and `dayMatching` (`'either'` or `'both'`) are optional. `dayMatching` is sent only when set. Options accept `source` and an optional integration `version`.
 
 ## Configuration
 

@@ -26,6 +26,7 @@ const SDK_VERSION = require('../package.json').version;
  * @param {Object} [options] - Optional configuration
  * @param {string} [options.schedule] - Cron expression for auto-registration if monitor doesn't exist
  * @param {number} [options.gracePeriod] - Grace period in seconds for auto-registration
+ * @param {'either'|'both'} [options.dayMatching] - How a schedule restricting both day-of-month and day-of-week is evaluated; sent with auto-registration only
  * @returns {Promise<void>}
  */
 async function monitor(monitorKey, options = {}) {
@@ -47,7 +48,7 @@ async function monitor(monitorKey, options = {}) {
       console.error(`[CronRadar] Monitor '${monitorKey}' not found. Auto-registering with schedule '${options.schedule}'...`);
 
       const source = detectSource();
-      await syncMonitor(monitorKey, options.schedule, { source, gracePeriod });
+      await syncMonitor(monitorKey, options.schedule, { source, gracePeriod, dayMatching: options.dayMatching });
 
       // Retry ping
       await sendPingInternal(monitorKey, apiKey);
@@ -65,6 +66,7 @@ async function monitor(monitorKey, options = {}) {
  * @param {string} monitorKey - The monitor key identifying your job
  * @param {Object} [options] - Optional configuration
  * @param {string} [options.schedule] - Cron expression for auto-registration
+ * @param {'either'|'both'} [options.dayMatching] - How a schedule restricting both day-of-month and day-of-week is evaluated; sent only with schedule
  * @returns {Promise<void>}
  */
 async function startJob(monitorKey, options = {}) {
@@ -135,6 +137,7 @@ async function failJob(monitorKey, message = null) {
  * @param {Function} func - The async function to wrap
  * @param {Object} [options] - Optional configuration
  * @param {string} [options.schedule] - Cron expression for auto-registration
+ * @param {'either'|'both'} [options.dayMatching] - Day-matching rule sent with the schedule (see startJob)
  * @returns {Function} Wrapped function
  */
 function wrap(monitorKey, func, options = {}) {
@@ -181,6 +184,7 @@ function resolveGracePeriod(value) {
  * @param {string} [options.source] - Source framework (e.g., "bull", "agenda"). Auto-detected if null.
  * @param {string} [options.name] - Human-readable name. Generated from key if null.
  * @param {number} [options.gracePeriod=60] - Grace period in seconds before alerting
+ * @param {'either'|'both'} [options.dayMatching] - How a schedule restricting both day-of-month and day-of-week is evaluated
  * @returns {Promise<void>}
  */
 async function syncMonitor(monitorKey, schedule, options = {}) {
@@ -202,7 +206,8 @@ async function syncMonitor(monitorKey, schedule, options = {}) {
         key: monitorKey,
         name,
         schedule,
-        gracePeriod: resolveGracePeriod(options.gracePeriod)
+        gracePeriod: resolveGracePeriod(options.gracePeriod),
+        ...dayMatchingField(options.dayMatching)
       }]
     };
 
@@ -230,11 +235,22 @@ async function syncMonitor(monitorKey, schedule, options = {}) {
 }
 
 /**
+ * Day-matching rule as a payload fragment: nothing when unset or not 'either'/'both'.
+ * @private
+ */
+function dayMatchingField(dayMatching) {
+  if (dayMatching == null) return {};
+  if (dayMatching === 'either' || dayMatching === 'both') return { dayMatching };
+  console.error(`[CronRadar] Ignoring unknown dayMatching '${dayMatching}': expected 'either' or 'both'.`);
+  return {};
+}
+
+/**
  * Reconcile the complete set of monitors for a source in a single request.
  * Extensions call this on startup and periodically to declare every discovered job
  * (the authoritative set), so dead-man coverage exists before a job ever runs.
  *
- * @param {Array<{key: string, schedule: string, name?: string, gracePeriod?: number}>} monitors
+ * @param {Array<{key: string, schedule: string, name?: string, gracePeriod?: number, dayMatching?: 'either'|'both'}>} monitors
  * @param {Object} [options]
  * @param {string} [options.source] - Source framework. Auto-detected if omitted.
  * @param {string} [options.version] - Extension version reported to the server.
@@ -248,7 +264,8 @@ async function syncMonitors(monitors, options = {}) {
         key: m.key,
         name: m.name || generateReadableName(m.key),
         schedule: m.schedule,
-        gracePeriod: resolveGracePeriod(m.gracePeriod)
+        gracePeriod: resolveGracePeriod(m.gracePeriod),
+        ...dayMatchingField(m.dayMatching)
       }));
 
     const apiKey = process.env[API_KEY_ENV_VAR] || '';
@@ -322,6 +339,10 @@ async function sendLifecyclePing(monitorKey, endpoint, apiKey, options = {}) {
     const params = new URLSearchParams();
     if (options.schedule) {
       params.append('schedule', options.schedule);
+    }
+    if (options.schedule && options.dayMatching != null) {
+      const { dayMatching } = dayMatchingField(options.dayMatching);
+      if (dayMatching) params.append('dayMatching', dayMatching);
     }
     if (options.gracePeriod != null) {
       params.append('gracePeriod', resolveGracePeriod(options.gracePeriod).toString());

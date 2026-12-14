@@ -2,6 +2,9 @@
  * CronRadar Node.js SDK TypeScript Definitions
  */
 
+/** How a schedule that restricts both day-of-month and day-of-week is evaluated. */
+export type DayMatching = 'either' | 'both';
+
 export interface MonitorOptions {
   /**
    * Cron expression for auto-registration if monitor doesn't exist
@@ -12,6 +15,11 @@ export interface MonitorOptions {
    * Grace period in seconds for auto-registration
    */
   gracePeriod?: number;
+
+  /**
+   * Day-matching rule sent with `schedule`. Omit to let the server derive it from the source.
+   */
+  dayMatching?: DayMatching;
 }
 
 export interface SyncOptions {
@@ -29,6 +37,11 @@ export interface SyncOptions {
    * Grace period in seconds before alerting (default: 60)
    */
   gracePeriod?: number;
+
+  /**
+   * Day-matching rule. Omit to let the server keep an existing monitor's rule or derive one from the source.
+   */
+  dayMatching?: DayMatching;
 }
 
 /**
@@ -102,6 +115,8 @@ export interface MonitorDefinition {
   name?: string;
   /** Whole seconds, at least 60. Defaults to 60. */
   gracePeriod?: number;
+  /** Omit to keep an existing monitor's rule or derive one from the source. */
+  dayMatching?: DayMatching;
 }
 
 /** Reconcile the complete recurring-job registry for one source. Never throws. */
