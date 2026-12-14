@@ -9,7 +9,7 @@ const job = {
 
 const result: Promise<number> = job.run(2);
 const registry: Promise<void> = syncMonitors([
-  { key: 'typed-job', schedule: '0 * * * *', gracePeriod: 600 },
+  { key: 'typed-job', schedule: '0 * * * *', gracePeriod: 600, dayMatching: 'both' },
 ], { source: 'manual', version: '0.1.1' });
 void result;
 void registry;

@@ -384,4 +384,75 @@ describe('CronRadar Node.js SDK', () => {
       assert.equal(scope.isDone(), true);
     });
   });
+
+  describe('dayMatching', () => {
+    it('forwards dayMatching in the reconcile payload and omits it when unset', async () => {
+      let sent;
+      const scope = nock('https://cron.life')
+        .post('/api/v1/sync', body => { sent = body.monitors; return true; })
+        .reply(200);
+      await cronradar.syncMonitors([
+        { key: 'both-job', schedule: '0 2 1 * 1', dayMatching: 'both' },
+        { key: 'either-job', schedule: '0 2 1 * 1', dayMatching: 'either' },
+        { key: 'unset-job', schedule: '0 2 1 * 1' },
+        { key: 'invalid-job', schedule: '0 2 1 * 1', dayMatching: 'sometimes' },
+      ]);
+      assert.equal(scope.isDone(), true);
+      assert.equal(sent[0].dayMatching, 'both');
+      assert.equal(sent[1].dayMatching, 'either');
+      assert.equal('dayMatching' in sent[2], false);
+      assert.equal('dayMatching' in sent[3], false);
+    });
+
+    it('forwards dayMatching in syncMonitor', async () => {
+      const scope = nock('https://cron.life')
+        .post('/api/v1/sync', body => body.monitors[0].dayMatching === 'both')
+        .reply(200);
+      await cronradar.syncMonitor('test-job', '0 2 1 * 1', { dayMatching: 'both' });
+      assert.equal(scope.isDone(), true);
+    });
+
+    it('adds the dayMatching query to a start ping that carries a schedule', async () => {
+      const scope = nock('https://cron.life')
+        .post('/api/v1/ping/test-job/test-api-key-123/start')
+        .query(query => query.schedule === '0 2 1 * 1' && query.dayMatching === 'both')
+        .reply(200);
+      await cronradar.startJob('test-job', { schedule: '0 2 1 * 1', dayMatching: 'both' });
+      assert.equal(scope.isDone(), true);
+    });
+
+    it('sends dayMatching through wrap()', async () => {
+      const scope = nock('https://cron.life')
+        .post('/api/v1/ping/test-job/test-api-key-123/start')
+        .query(query => query.dayMatching === 'either')
+        .reply(200);
+      nock('https://cron.life').post('/api/v1/ping/test-job/test-api-key-123/complete').reply(200);
+      await cronradar.wrap('test-job', async () => {}, { schedule: '0 2 1 * 1', dayMatching: 'either' })();
+      assert.equal(scope.isDone(), true);
+    });
+
+    it('omits dayMatching from a ping without it, without a schedule, or with an unknown value', async () => {
+      const queries = [];
+      nock('https://cron.life')
+        .post('/api/v1/ping/test-job/test-api-key-123/start')
+        .query(true)
+        .times(3)
+        .reply(200, function () { queries.push(this.req.path); });
+      await cronradar.startJob('test-job', { schedule: '0 2 1 * 1' });
+      await cronradar.startJob('test-job', { dayMatching: 'both' });
+      await cronradar.startJob('test-job', { schedule: '0 2 1 * 1', dayMatching: 'sometimes' });
+      assert.equal(queries.length, 3);
+      for (const path of queries) assert.equal(path.includes('dayMatching'), false);
+    });
+
+    it('registers a missing monitor with dayMatching on the self-healing sync', async () => {
+      nock('https://cron.life').get('/api/v1/ping/test-job/test-api-key-123').reply(404);
+      const sync = nock('https://cron.life')
+        .post('/api/v1/sync', body => body.monitors[0].dayMatching === 'both')
+        .reply(200);
+      nock('https://cron.life').get('/api/v1/ping/test-job/test-api-key-123').reply(200);
+      await cronradar.monitor('test-job', { schedule: '0 2 1 * 1', dayMatching: 'both' });
+      assert.equal(sync.isDone(), true);
+    });
+  });
 });
