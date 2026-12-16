@@ -8,20 +8,27 @@ on:
 
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       id-token: write   # required for npm Trusted Publishing (OIDC)
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: "24"   # ships npm 11, which Trusted Publishing requires
+          node-version: "26.15.0"
           registry-url: "https://registry.npmjs.org"
 
+      - name: Check release version
+        if: github.ref_type == 'tag'
+        run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+
       - name: Install
-        run: npm install
+        run: npm ci --ignore-scripts
+
+      - name: Type check
+        run: npm run test:types
 
       - name: Test
         run: npm test
