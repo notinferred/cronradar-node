@@ -4,8 +4,6 @@ The base SDK for monitoring scheduled jobs in Node.js. Wrap a function, send a h
 
 Use [BullMQ and node-cron discovery](https://docs.cronradar.com/integrations/node-discovery) for supported schedules in those libraries. For other Node.js jobs, wrap the task with this base SDK.
 
-The npm release 0.1.2 supports the examples below except for the optional `dayMatching` field, which requires 0.1.3 or later. Omit that field on 0.1.2.
-
 ## Install
 
 ```bash
@@ -15,6 +13,8 @@ pnpm add cronradar
 # or
 yarn add cronradar
 ```
+
+Use [`cronradar` 0.1.3 or later](https://www.npmjs.com/package/cronradar) to set `dayMatching` on schedules that restrict both day of the month and day of the week.
 
 ## Setup
 
