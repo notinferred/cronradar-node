@@ -5,6 +5,13 @@
 /** How a schedule that restricts both day-of-month and day-of-week is evaluated. */
 export type DayMatching = 'either' | 'both';
 
+export interface RunOptions {
+  /** Opaque ID shared by the start and terminal report of one execution, up to 128 characters. */
+  runId?: string;
+  /** Zero-based retry attempt. Sent only with a valid runId. */
+  attempt?: number;
+}
+
 export interface MonitorOptions {
   /**
    * Cron expression for auto-registration if monitor doesn't exist
@@ -61,7 +68,7 @@ export function monitor(monitorKey: string, options?: MonitorOptions): Promise<v
  * @param monitorKey - The monitor key identifying your job
  * @param options - Optional configuration (schedule for auto-registration)
  */
-export function startJob(monitorKey: string, options?: MonitorOptions): Promise<void>;
+export function startJob(monitorKey: string, options?: MonitorOptions & RunOptions): Promise<void>;
 
 /**
  * Signal that a job has completed successfully.
@@ -69,7 +76,7 @@ export function startJob(monitorKey: string, options?: MonitorOptions): Promise<
  *
  * @param monitorKey - The monitor key identifying your job
  */
-export function completeJob(monitorKey: string): Promise<void>;
+export function completeJob(monitorKey: string, options?: RunOptions): Promise<void>;
 
 /**
  * Signal that a job has failed. Triggers immediate alerts without waiting for grace period.
@@ -77,11 +84,11 @@ export function completeJob(monitorKey: string): Promise<void>;
  * @param monitorKey - The monitor key identifying your job
  * @param message - Optional failure message for debugging
  */
-export function failJob(monitorKey: string, message?: string | null): Promise<void>;
+export function failJob(monitorKey: string, message?: string | null, options?: RunOptions): Promise<void>;
 
 /**
  * Wrap an async function with automatic lifecycle monitoring.
- * Handles start/complete/fail signals automatically.
+ * Each invocation automatically links start and completion or failure with a unique run ID.
  *
  * @param monitorKey - The monitor key identifying your job
  * @param func - The async function to wrap

@@ -7,6 +7,7 @@
 
 const https = require('https');
 const http = require('http');
+const crypto = require('crypto');
 const { URL } = require('url');
 const {
   BASE_URL,
@@ -67,6 +68,8 @@ async function monitor(monitorKey, options = {}) {
  * @param {Object} [options] - Optional configuration
  * @param {string} [options.schedule] - Cron expression for auto-registration
  * @param {'either'|'both'} [options.dayMatching] - How a schedule restricting both day-of-month and day-of-week is evaluated; sent only with schedule
+ * @param {string} [options.runId] - Shared by the start and terminal report
+ * @param {number} [options.attempt] - Zero-based retry attempt for this run
  * @returns {Promise<void>}
  */
 async function startJob(monitorKey, options = {}) {
@@ -87,16 +90,18 @@ async function startJob(monitorKey, options = {}) {
  * Used for lifecycle tracking to record completion time and calculate duration.
  *
  * @param {string} monitorKey - The monitor key identifying your job
+ * @param {{runId?: string, attempt?: number}} [options] - Same run metadata as the start
  * @returns {Promise<void>}
  */
-async function completeJob(monitorKey) {
+async function completeJob(monitorKey, options = {}) {
   try {
     if (!isValidMonitorKey(monitorKey)) return;
 
     const apiKey = process.env[API_KEY_ENV_VAR] || '';
     if (!apiKey) return;
 
-    await sendLifecyclePing(monitorKey, 'complete', apiKey);
+    const { runId, attempt } = options;
+    await sendLifecyclePing(monitorKey, 'complete', apiKey, { runId, attempt });
   } catch (error) {
     console.error(`[CronRadar] Error during completeJob: ${error.message}`);
   }
@@ -108,16 +113,18 @@ async function completeJob(monitorKey) {
  *
  * @param {string} monitorKey - The monitor key identifying your job
  * @param {string} [message] - Optional failure message for debugging
+ * @param {{runId?: string, attempt?: number}} [options] - Same run metadata as the start
  * @returns {Promise<void>}
  */
-async function failJob(monitorKey, message = null) {
+async function failJob(monitorKey, message = null, options = {}) {
   try {
     if (!isValidMonitorKey(monitorKey)) return;
 
     const apiKey = process.env[API_KEY_ENV_VAR] || '';
     if (!apiKey) return;
 
-    await sendLifecyclePing(monitorKey, 'fail', apiKey, { message });
+    const { runId, attempt } = options;
+    await sendLifecyclePing(monitorKey, 'fail', apiKey, { message, runId, attempt });
   } catch (error) {
     console.error(`[CronRadar] Error during failJob: ${error.message}`);
   }
@@ -142,16 +149,18 @@ async function failJob(monitorKey, message = null) {
  */
 function wrap(monitorKey, func, options = {}) {
   return async function(...args) {
-    // Instrumentation must never change the wrapped function's behavior.
-    try { await startJob(monitorKey, options); } catch (_) {}
+    // Each invocation owns its ID, even when the same function is still running.
+    const run = { runId: undefined };
+    try { run.runId = crypto.randomBytes(16).toString('hex'); } catch (_) {}
+    try { await startJob(monitorKey, { ...options, ...run }); } catch (_) {}
     let result;
     try {
       result = await func.apply(this, args);
     } catch (error) {
-      try { await failJob(monitorKey, failureMessage(error)); } catch (_) {}
+      try { await failJob(monitorKey, failureMessage(error), run); } catch (_) {}
       throw error; // Re-raise to preserve original behavior
     }
-    try { await completeJob(monitorKey); } catch (_) {}
+    try { await completeJob(monitorKey, run); } catch (_) {}
     return result;
   };
 }
@@ -349,6 +358,13 @@ async function sendLifecyclePing(monitorKey, endpoint, apiKey, options = {}) {
     }
     if (options.message) {
       params.append('message', options.message);
+    }
+    const runId = typeof options.runId === 'string' && options.runId.trim();
+    if (runId && runId.length <= 128) {
+      params.append('run_id', runId);
+      if (Number.isInteger(options.attempt) && options.attempt >= 0 && options.attempt <= 2147483647) {
+        params.append('attempt', String(options.attempt));
+      }
     }
 
     if (params.toString()) {
