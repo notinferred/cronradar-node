@@ -2,7 +2,9 @@
 
 The base SDK for monitoring scheduled jobs in Node.js. Wrap a function, send a heartbeat, or track full lifecycle — CronRadar tracks duration, alerts on missed schedules, and recovers from accidental monitor deletion.
 
-Bull/BullMQ auto-discovery is in progress. For `node-cron` and other Node.js schedulers, use this base SDK's explicit wrapper; no node-cron auto-discovery package is currently supported.
+Use [BullMQ and node-cron discovery](https://docs.cronradar.com/integrations/node-discovery) for supported schedules in those libraries. For other Node.js jobs, wrap the task with this base SDK.
+
+The npm release 0.1.2 supports the examples below except for the optional `dayMatching` field, which requires 0.1.3 or later. Omit that field on 0.1.2.
 
 ## Install
 
