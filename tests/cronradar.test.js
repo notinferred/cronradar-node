@@ -4,7 +4,7 @@
 
 const assert = require('node:assert/strict');
 const { afterEach, beforeEach, describe, it } = require('node:test');
-const nock = require('nock');
+const nock = require('nock').default;
 const cronradar = require('../src/index');
 
 describe('CronRadar Node.js SDK', () => {
@@ -432,17 +432,15 @@ describe('CronRadar Node.js SDK', () => {
     });
 
     it('omits dayMatching from a ping without it, without a schedule, or with an unknown value', async () => {
-      const queries = [];
-      nock('https://cron.life')
+      const scope = nock('https://cron.life')
         .post('/api/v1/ping/test-job/test-api-key-123/start')
-        .query(true)
+        .query(query => !Object.hasOwn(query, 'dayMatching'))
         .times(3)
-        .reply(200, function () { queries.push(this.req.path); });
+        .reply(200);
       await cronradar.startJob('test-job', { schedule: '0 2 1 * 1' });
       await cronradar.startJob('test-job', { dayMatching: 'both' });
       await cronradar.startJob('test-job', { schedule: '0 2 1 * 1', dayMatching: 'sometimes' });
-      assert.equal(queries.length, 3);
-      for (const path of queries) assert.equal(path.includes('dayMatching'), false);
+      assert.equal(scope.isDone(), true);
     });
 
     it('registers a missing monitor with dayMatching on the self-healing sync', async () => {

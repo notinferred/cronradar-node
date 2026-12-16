@@ -6,7 +6,7 @@
   "types": "src/index.d.ts",
   "scripts": {
     "test": "node --test",
-    "test:types": "tsc --noEmit --strict --target ES2020 --moduleResolution node tests/types.ts"
+    "test:types": "tsc --noEmit --strict --target ES2020 --module node16 tests/types.ts"
   },
   "keywords": [
     "cron",
@@ -24,10 +24,10 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/cronradar/cronradar-node.git"
+    "url": "git+https://github.com/notinferred/cronradar-node.git"
   },
   "bugs": {
-    "url": "https://github.com/cronradar/cronradar-node/issues"
+    "url": "https://github.com/notinferred/cronradar-node/issues"
   },
   "homepage": "https://cronradar.com/nodejs",
   "engines": {
@@ -40,7 +40,7 @@
     "README.md"
   ],
   "devDependencies": {
-    "nock": "^13.5.0",
-    "typescript": "5.9.3"
+    "nock": "15.0.7",
+    "typescript": "7.0.2"
   }
 }
