@@ -1,4 +1,11 @@
-import { wrap, syncMonitors } from '../src';
+import { wrap, syncMonitors, startJob, completeJob, failJob, type RunOptions } from '../src';
+
+const execution: RunOptions = { runId: 'job-123', attempt: 0 };
+void startJob('typed-job', { ...execution, schedule: '0 * * * *' });
+void completeJob('typed-job', execution);
+void failJob('typed-job', 'Test failure', execution);
+void completeJob('typed-job');
+void failJob('typed-job');
 
 const job = {
   count: 1,

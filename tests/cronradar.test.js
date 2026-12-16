@@ -207,14 +207,82 @@ describe('CronRadar Node.js SDK', () => {
     });
   });
 
+  describe('execution metadata', () => {
+    it('encodes the same opaque ID and zero-based attempt on manual lifecycle calls', async () => {
+      const run = { runId: 'work / 2+3 & 4', attempt: 0 };
+      const metadata = { run_id: run.runId, attempt: '0' };
+      const api = nock('https://cron.life')
+        .post('/api/v1/ping/manual/test-api-key-123/start')
+        .query({ ...metadata, schedule: '0 2 * * *' }).reply(200)
+        .post('/api/v1/ping/manual/test-api-key-123/fail')
+        .query({ ...metadata, message: 'timeout' }).reply(200)
+        .post('/api/v1/ping/manual/test-api-key-123/complete')
+        .query({ ...metadata, attempt: '1' }).reply(200);
+      await cronradar.startJob('manual', { schedule: '0 2 * * *', ...run });
+      await cronradar.failJob('manual', 'timeout', run);
+      await cronradar.completeJob('manual', { ...run, attempt: 1 });
+      api.done();
+    });
+
+    it('keeps reporting when optional metadata is invalid', async () => {
+      const path = '/api/v1/ping/manual/test-api-key-123/complete';
+      const api = nock('https://cron.life')
+        .post(path).times(4).reply(200)
+        .post(path).query({ run_id: 'valid' }).times(3).reply(200);
+      for (const runId of [123, '  ', 'x'.repeat(129), undefined]) {
+        await cronradar.completeJob('manual', { runId, attempt: 0 });
+      }
+      for (const attempt of [-1, 0.5, 2147483648]) {
+        await cronradar.completeJob('manual', { runId: 'valid', attempt });
+      }
+      api.done();
+    });
+  });
+
   describe('wrap()', () => {
+    it('still executes and reports if generating a run ID fails', async t => {
+      t.mock.method(require('crypto'), 'randomBytes', () => { throw new Error('unavailable'); });
+      const api = nock('https://cron.life')
+        .post('/api/v1/ping/manual/test-api-key-123/start').reply(200)
+        .post('/api/v1/ping/manual/test-api-key-123/complete').reply(200);
+      assert.equal(await cronradar.wrap('manual', () => 17)(), 17);
+      api.done();
+    });
+
+    it('pairs nested invocations with their own terminal reports', async () => {
+      const events = [];
+      const api = nock('https://cron.life')
+        .post(/\/api\/v1\/ping\/overlap\//).query(true).times(4)
+        .reply(200, request => {
+          const url = new URL(request.url);
+          events.push([url.pathname.split('/').pop(), url.searchParams.get('run_id')]);
+          return 'OK';
+        });
+      const error = new Error('inner job failed');
+      const options = Object.freeze({ schedule: '0 2 * * *' });
+      const work = cronradar.wrap('overlap', async outer => {
+        if (!outer) throw error;
+        await assert.rejects(work(false), reason => reason === error);
+        return 42;
+      }, options);
+      assert.equal(await work(true), 42);
+      api.done();
+      const outer = events[0][1], inner = events[1][1];
+      assert.match(outer, /^[a-f0-9]{32}$/);
+      assert.match(inner, /^[a-f0-9]{32}$/);
+      assert.notEqual(outer, inner);
+      assert.deepEqual(events, [['start', outer], ['start', inner], ['fail', inner], ['complete', outer]]);
+    });
+
     it('should call startJob and completeJob on success', async () => {
       const startScope = nock('https://cron.life')
         .post('/api/v1/ping/test-job/test-api-key-123/start')
+        .query({ run_id: /^[a-f0-9]{32}$/ })
         .reply(200, 'OK');
 
       const completeScope = nock('https://cron.life')
         .post('/api/v1/ping/test-job/test-api-key-123/complete')
+        .query({ run_id: /^[a-f0-9]{32}$/ })
         .reply(200, 'OK');
 
       const wrappedFn = cronradar.wrap('test-job', async () => {
@@ -231,11 +299,12 @@ describe('CronRadar Node.js SDK', () => {
     it('should call startJob and failJob on error', async () => {
       const startScope = nock('https://cron.life')
         .post('/api/v1/ping/test-job/test-api-key-123/start')
+        .query({ run_id: /^[a-f0-9]{32}$/ })
         .reply(200, 'OK');
 
       const failScope = nock('https://cron.life')
         .post('/api/v1/ping/test-job/test-api-key-123/fail')
-        .query({ message: 'Test error' })
+        .query({ message: 'Test error', run_id: /^[a-f0-9]{32}$/ })
         .reply(200, 'OK');
 
       const wrappedFn = cronradar.wrap('test-job', async () => {
@@ -426,7 +495,7 @@ describe('CronRadar Node.js SDK', () => {
         .post('/api/v1/ping/test-job/test-api-key-123/start')
         .query(query => query.dayMatching === 'either')
         .reply(200);
-      nock('https://cron.life').post('/api/v1/ping/test-job/test-api-key-123/complete').reply(200);
+      nock('https://cron.life').post('/api/v1/ping/test-job/test-api-key-123/complete').query(true).reply(200);
       await cronradar.wrap('test-job', async () => {}, { schedule: '0 2 1 * 1', dayMatching: 'either' })();
       assert.equal(scope.isDone(), true);
     });

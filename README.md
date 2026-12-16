@@ -53,29 +53,31 @@ Pass the schedule on every report, not only the first.
 
 ## Manual lifecycle
 
-For finer-grained tracking — duration measurement, explicit failure messages, hung-job detection — use the lifecycle endpoints.
+Use `wrap` to measure duration and report failures automatically. Starting in 0.1.4, every invocation gets a fresh run ID. Overlapping executions of the same job stay separate in run history.
 
 ```javascript
 const cronradar = require('cronradar');
 
-await cronradar.startJob('daily-backup');
-try {
-  await runBackup();
-  await cronradar.completeJob('daily-backup');
-} catch (error) {
-  await cronradar.failJob('daily-backup', error.message);
-  throw error; // always re-throw — monitoring observes, never alters behavior
-}
-```
-
-Or wrap an async function and let the SDK call `start`/`complete`/`fail` for you:
-
-```javascript
 const backupJob = cronradar.wrap('daily-backup', async () => {
   await runBackup();
 }, { schedule: '0 2 * * *' });
 
 await backupJob();
+```
+
+To send each report yourself, pass the same `runId` for the start and its completion or failure. Use an opaque ID up to 128 characters. When retrying the same run, keep the ID and increment the optional zero-based `attempt`.
+
+```javascript
+const cronradar = require('cronradar');
+const run = { runId: require('crypto').randomBytes(16).toString('hex') };
+await cronradar.startJob('daily-backup', { ...run, schedule: '0 2 * * *' });
+try {
+  await runBackup();
+  await cronradar.completeJob('daily-backup', run);
+} catch (error) {
+  await cronradar.failJob('daily-backup', 'Backup failed', run);
+  throw error;
+}
 ```
 
 The wrapper:
@@ -119,7 +121,7 @@ await cronradar.startJob(key, { schedule: '0 2 * * *', gracePeriod: 300 });
 
 Used in conjunction with `completeJob` or `failJob` to measure duration and detect hung jobs.
 
-### `completeJob(key)`
+### `completeJob(key, options?)`
 
 Records successful completion. Returns `Promise<void>`.
 
@@ -129,7 +131,7 @@ await cronradar.completeJob(key);
 
 Pair with a prior `startJob(key)` to record duration in the dashboard.
 
-### `failJob(key, message?)`
+### `failJob(key, message?, options?)`
 
 Records explicit failure. Returns `Promise<void>`.
 
@@ -301,7 +303,7 @@ To replace a completion-only `monitor()` call, keep the same key and schedule, e
 - **Agent-friendly index:** [docs.cronradar.com/llms.txt](https://docs.cronradar.com/llms.txt)
 - **OpenAPI spec:** [docs.cronradar.com/openapi.json](https://docs.cronradar.com/openapi.json)
 - **npm:** [npmjs.com/package/cronradar](https://www.npmjs.com/package/cronradar)
-- **GitHub:** [github.com/cronradar/cronradar-node](https://github.com/cronradar/cronradar-node)
+- [Node.js source](https://github.com/notinferred/cronradar-node)
 - **Support:** support@cronradar.com
 
 ## License
